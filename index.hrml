@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>مولد البكسلات المخصص (32x8 LCD)</title>
+    <style>
+        :root {
+            --bg-color: #1e1e2e;
+            --card-bg: #252538;
+            --lcd-blue: #00f0ff;
+            --lcd-off: #33334c;
+            --text-color: #cdd6f4;
+            --accent-color: #89b4fa;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        h1 {
+            color: var(--accent-color);
+            margin-bottom: 10px;
+        }
+
+        p {
+            margin-top: 0;
+            color: #a6adc8;
+        }
+
+        .container {
+            background-color: var(--card-bg);
+            padding: 25px;
+            border-radius: 15px;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.3);
+            max-width: 95vw;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        /* شبكة الـ LCD */
+        .grid-container {
+            overflow-x: auto;
+            max-width: 100%;
+            padding: 10px;
+            background-color: #11111b;
+            border-radius: 8px;
+            margin-bottom: 20px;
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(32, 22px);
+            grid-template-rows: repeat(8, 22px);
+            gap: 2px;
+            user-select: none;
+        }
+
+        .cell {
+            background-color: var(--lcd-off);
+            border-radius: 3px;
+            cursor: pointer;
+            transition: background-color 0.1s;
+        }
+
+        .cell.active {
+            background-color: var(--lcd-blue);
+            box-shadow: 0 0 8px var(--lcd-blue);
+        }
+
+        /* فواصل بصرية كل 8 أعمدة لتسهيل القراءة وتوزيع المحارف */
+        .cell:nth-child(8n) {
+            margin-left: 5px;
+        }
+
+        /* أزرار التحكم */
+        .controls {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 25px;
+            flex-wrap: wrap;
+        }
+
+        button {
+            background-color: var(--accent-color);
+            color: #11111b;
+            border: none;
+            padding: 10px 20px;
+            font-size: 16px;
+            font-weight: bold;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: opacity 0.2s;
+        }
+
+        button:hover {
+            opacity: 0.9;
+        }
+
+        button.clear-btn {
+            background-color: #f38ba8;
+        }
+
+        button.invert-btn {
+            background-color: #a6e3a1;
+        }
+
+        /* منطقة المخرجات والكود */
+        .output-section {
+            width: 100%;
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+
+        .code-box {
+            background-color: #11111b;
+            border: 1px solid #45475a;
+            border-radius: 6px;
+            padding: 15px;
+            position: relative;
+        }
+
+        .code-box h3 {
+            margin-top: 0;
+            color: var(--accent-color);
+            font-size: 14px;
+        }
+
+        pre {
+            margin: 0;
+            font-family: 'Courier New', Courier, monospace;
+            font-size: 14px;
+            color: #a6e3a1;
+            white-space: pre-wrap;
+            word-break: break-all;
+        }
+
+        .copy-btn {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            font-size: 12px;
+            padding: 5px 10px;
+            background-color: #45475a;
+            color: var(--text-color);
+        }
+    </style>
+</head>
+<body>
+
+    <h1>مقطع مخصص لشاشات LCD (32 × 8)</h1>
+    <p>اضغط واسحب بالماوس للرسم، واستخرج الكود البرمجي مباشرة لمشروعك.</p>
+
+    <div class="container">
+        <div class="grid-container">
+            <div class="grid" id="pixelGrid"></div>
+        </div>
+
+        <div class="controls">
+            <button class="clear-btn" onclick="clearGrid()">مسح الشاشة</button>
+            <button class="invert-btn" onclick="invertGrid()">عكس الألوان</button>
+        </div>
+
+        <div class="output-section">
+            <div class="code-box">
+                <h3>صيغة باينري (Binary Array - Row by Row):</h3>
+                <button class="copy-btn" onclick="copyCode('binaryOutput')">نسخ الكود</button>
+                <pre id="binaryOutput"></pre>
+            </div>
+
+            <div class="code-box">
+                <h3>صيغة هكسا (Hexadecimal Array):</h3>
+                <button class="copy-btn" onclick="copyCode('hexOutput')">نسخ الكود</button>
+                <pre id="hexOutput"></pre>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const COLS = 32;
+        const ROWS = 8;
+        const grid = document.getElementById('pixelGrid');
+        let isDrawing = false;
+        let drawMode = true; // true للرسم، false للمسح
+
+        // توليد الشبكة
+        for (let r = 0; r < ROWS; r++) {
+            for (let c = 0; c < COLS; c++) {
+                const cell = document.createElement('div');
+                cell.classList.add('cell');
+                cell.dataset.row = r;
+                cell.dataset.col = c;
+
+                // دعم السحب بالماوس (تفاعل سلس)
+                cell.addEventListener('mousedown', (e) => {
+                    isDrawing = true;
+                    drawMode = !cell.classList.contains('active');
+                    toggleCell(cell, drawMode);
+                });
+
+                cell.addEventListener('mouseenter', () => {
+                    if (isDrawing) {
+                        toggleCell(cell, drawMode);
+                    }
+                });
+
+                grid.appendChild(cell);
+            }
+        }
+
+        // إنهاء وضع الرسم عند رفع الماوس في أي مكان
+        window.addEventListener('mouseup', () => {
+            isDrawing = false;
+        });
+
+        function toggleCell(cell, force) {
+            cell.classList.toggle('active', force);
+            generateCode();
+        }
+
+        // مسح الشبكة
+        function clearGrid() {
+            document.querySelectorAll('.cell').forEach(cell => cell.classList.remove('active'));
+            generateCode();
+        }
+
+        // عكس البكسلات
+        function invertGrid() {
+            document.querySelectorAll('.cell').forEach(cell => cell.classList.toggle('active'));
+            generateCode();
+        }
+
+        // توليد الأكواد (Binary & Hex)
+        function generateCode() {
+            const cells = document.querySelectorAll('.cell');
+            let binaryRows = [];
+            let hexRows = [];
+
+            for (let r = 0; r < ROWS; r++) {
+                let rowBinaryStr = "";
+                for (let c = 0; c < COLS; c++) {
+                    const index = r * COLS + c;
+                    rowBinaryStr += cells[index].classList.contains('active') ? "1" : "0";
+                }
+
+                // تقسيم السطر (32 بت) إلى 4 أجزاء (كل جزء 8 بت / بايت واحد) لسهولة الاستخدام بالمايكروكنترولر
+                let binaryParts = [];
+                let hexParts = [];
+                for(let i = 0; i < 32; i += 8) {
+                    let byteStr = rowBinaryStr.substr(i, 8);
+                    binaryParts.push("B" + byteStr);
+                    hexParts.push("0x" + parseInt(byteStr, 2).toString(16).toUpperCase().padStart(2, '0'));
+                }
+
+                binaryRows.push("  " + binaryParts.join(", "));
+                hexRows.push("  " + hexParts.join(", "));
+            }
+
+            // عرض النتيجة بصيغة مصفوفة C++ جاهزة للأردوينو
+            document.getElementById('binaryOutput').textContent = `const byte customGraphics[8][4] = {\n${binaryRows.join(",\n")}\n};`;
+            document.getElementById('hexOutput').textContent = `const byte customGraphics[8][4] = {\n${hexRows.join(",\n")}\n};`;
+        }
+
+        // دالة نسخ الكود للمحافظة
+        function copyCode(elementId) {
+            const text = document.getElementById(elementId).textContent;
+            navigator.clipboard.writeText(text).then(() => {
+                alert("تم نسخ الكود بنجاح!");
+            });
+        }
+
+        // تشغيل التوليد المبدئي عند فتح الصفحة
+        generateCode();
+    </script>
+</body>
+</html>
